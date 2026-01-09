@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Mockup Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        .dropzone {
+            border: 2px dashed #cbd5e1;
+            transition: all 0.3s ease;
+        }
+        .dropzone:hover, .dropzone.drag-over {
+            border-color: #3b82f6;
+            background-color: #eff6ff;
+        }
+        .image-card {
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .image-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+        .image-card.selected {
+            ring: 3px solid #3b82f6;
+            border-color: #3b82f6;
+        }
+        .tab-active {
+            border-bottom: 2px solid #3b82f6;
+            color: #3b82f6;
+        }
+        .loading-spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3b82f6;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <div id="app" class="container mx-auto px-4 py-8 max-w-7xl">
+        <!-- Header -->
+        <header class="mb-8">
+            <h1 class="text-3xl font-bold text-gray-800 mb-2">
+                <i class="fas fa-tshirt mr-2 text-blue-500"></i>
+                AI Mockup Generator
+            </h1>
+            <p class="text-gray-600">Upload blank products and designs to create realistic mockups</p>
+        </header>
+
+        <!-- Status Bar -->
+        <div id="status-bar" class="mb-6 p-4 rounded-lg bg-blue-50 border border-blue-200 hidden">
+            <div class="flex items-center">
+                <div class="loading-spinner mr-3"></div>
+                <span id="status-text" class="text-blue-700">Processing...</span>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Blanks Section -->
+            <div class="bg-white rounded-xl shadow-sm p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-xl font-semibold text-gray-800">
+                        <i class="fas fa-image mr-2 text-gray-400"></i>
+                        Blank Products
+                    </h2>
+                    <span id="blanks-count" class="bg-gray-100 text-gray-600 px-2 py-1 rounded text-sm">0</span>
+                </div>
+
+                <!-- Upload Dropzone -->
+                <div id="blanks-dropzone" class="dropzone rounded-lg p-6 text-center mb-4 cursor-pointer">
+                    <i class="fas fa-cloud-upload-alt text-3xl text-gray-400 mb-2"></i>
+                    <p class="text-gray-500">Drop images here or click to upload</p>
+                    <input type="file" id="blanks-input" class="hidden" accept="image/*" multiple>
+                </div>
+
+                <!-- Blanks Gallery -->
+                <div id="blanks-gallery" class="grid grid-cols-2 gap-3 max-h-96 overflow-y-auto">
+                    <!-- Images will be loaded here -->
+                </div>
+            </div>
+
+            <!-- Designs Section -->
+            <div class="bg-white rounded-xl shadow-sm p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-xl font-semibold text-gray-800">
+                        <i class="fas fa-paint-brush mr-2 text-gray-400"></i>
+                        Designs
+                    </h2>
+                    <span id="designs-count" class="bg-gray-100 text-gray-600 px-2 py-1 rounded text-sm">0</span>
+                </div>
+
+                <!-- Upload Dropzone -->
+                <div id="designs-dropzone" class="dropzone rounded-lg p-6 text-center mb-4 cursor-pointer">
+                    <i class="fas fa-cloud-upload-alt text-3xl text-gray-400 mb-2"></i>
+                    <p class="text-gray-500">Drop designs here or click to upload</p>
+                    <input type="file" id="designs-input" class="hidden" accept="image/*,.svg" multiple>
+                </div>
+
+                <!-- Designs Gallery -->
+                <div id="designs-gallery" class="grid grid-cols-2 gap-3 max-h-96 overflow-y-auto">
+                    <!-- Images will be loaded here -->
+                </div>
+            </div>
+
+            <!-- Generation & Results Section -->
+            <div class="bg-white rounded-xl shadow-sm p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-xl font-semibold text-gray-800">
+                        <i class="fas fa-magic mr-2 text-gray-400"></i>
+                        Results
+                    </h2>
+                    <span id="results-count" class="bg-gray-100 text-gray-600 px-2 py-1 rounded text-sm">0</span>
+                </div>
+
+                <!-- Generate All Button -->
+                <button id="generate-all-btn" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-semibold py-3 px-4 rounded-lg mb-4 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                    <i class="fas fa-wand-magic-sparkles mr-2"></i>
+                    Generate All Mockups
+                </button>
+
+                <!-- Download Zip Button (hidden by default) -->
+                <a id="download-zip-btn" class="w-full bg-green-500 hover:bg-green-600 text-white font-semibold py-3 px-4 rounded-lg mb-4 transition-colors hidden text-center block">
+                    <i class="fas fa-download mr-2"></i>
+                    Download All (ZIP)
+                </a>
+
+                <!-- Batch Progress Info -->
+                <div id="batch-info" class="text-sm text-gray-500 mb-4 p-3 bg-gray-50 rounded-lg">
+                    <p><strong>Blanks:</strong> <span id="blanks-total">0</span></p>
+                    <p><strong>Designs:</strong> <span id="designs-total">0</span></p>
+                    <p><strong>Total Mockups:</strong> <span id="total-mockups">0</span></p>
+                    <div id="current-progress" class="hidden mt-2 pt-2 border-t border-gray-200">
+                        <p><strong>Progress:</strong> <span id="progress-text">0/0</span></p>
+                        <p class="text-xs text-gray-400"><span id="current-item">-</span></p>
+                        <div class="w-full bg-gray-200 rounded-full h-2 mt-2">
+                            <div id="progress-bar" class="bg-blue-500 h-2 rounded-full transition-all" style="width: 0%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Results Gallery -->
+                <div id="results-gallery" class="grid grid-cols-2 gap-3 max-h-80 overflow-y-auto">
+                    <!-- Results will be loaded here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Preview Modal -->
+        <div id="preview-modal" class="fixed inset-0 bg-black bg-opacity-75 hidden items-center justify-center z-50">
+            <div class="relative max-w-4xl max-h-[90vh] m-4">
+                <button id="close-modal" class="absolute -top-10 right-0 text-white hover:text-gray-300">
+                    <i class="fas fa-times text-2xl"></i>
+                </button>
+                <img id="preview-image" class="max-w-full max-h-[85vh] rounded-lg shadow-2xl">
+                <div id="preview-actions" class="absolute bottom-4 right-4 flex gap-2">
+                    <a id="download-btn" class="bg-white hover:bg-gray-100 text-gray-800 px-4 py-2 rounded-lg shadow">
+                        <i class="fas fa-download mr-2"></i>Download
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:8080';
+
+        // State
+        let blanksCount = 0;
+        let designsCount = 0;
+        let currentBatchId = null;
+
+        // DOM Elements
+        const blanksGallery = document.getElementById('blanks-gallery');
+        const designsGallery = document.getElementById('designs-gallery');
+        const resultsGallery = document.getElementById('results-gallery');
+        const generateAllBtn = document.getElementById('generate-all-btn');
+        const downloadZipBtn = document.getElementById('download-zip-btn');
+        const statusBar = document.getElementById('status-bar');
+        const statusText = document.getElementById('status-text');
+        const previewModal = document.getElementById('preview-modal');
+        const previewImage = document.getElementById('preview-image');
+        const downloadBtn = document.getElementById('download-btn');
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            loadBlanks();
+            loadDesigns();
+            loadResults();
+            setupDropzones();
+            setupEventListeners();
+        });
+
+        // Setup dropzones
+        function setupDropzones() {
+            setupDropzone('blanks-dropzone', 'blanks-input', uploadBlank);
+            setupDropzone('designs-dropzone', 'designs-input', uploadDesign);
+        }
+
+        function setupDropzone(dropzoneId, inputId, uploadFn) {
+            const dropzone = document.getElementById(dropzoneId);
+            const input = document.getElementById(inputId);
+
+            dropzone.addEventListener('click', () => input.click());
+
+            dropzone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropzone.classList.add('drag-over');
+            });
+
+            dropzone.addEventListener('dragleave', () => {
+                dropzone.classList.remove('drag-over');
+            });
+
+            dropzone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropzone.classList.remove('drag-over');
+                const files = e.dataTransfer.files;
+                for (const file of files) {
+                    uploadFn(file);
+                }
+            });
+
+            input.addEventListener('change', (e) => {
+                for (const file of e.target.files) {
+                    uploadFn(file);
+                }
+                input.value = '';
+            });
+        }
+
+        // Setup event listeners
+        function setupEventListeners() {
+            generateAllBtn.addEventListener('click', generateAllMockups);
+
+            document.getElementById('close-modal').addEventListener('click', closeModal);
+            previewModal.addEventListener('click', (e) => {
+                if (e.target === previewModal) closeModal();
+            });
+        }
+
+        // Update totals display
+        function updateTotals() {
+            document.getElementById('blanks-total').textContent = blanksCount;
+            document.getElementById('designs-total').textContent = designsCount;
+            document.getElementById('total-mockups').textContent = blanksCount * designsCount;
+            generateAllBtn.disabled = blanksCount === 0 || designsCount === 0;
+        }
+
+        // Load functions
+        async function loadBlanks() {
+            try {
+                const response = await fetch(`${API_BASE}/api/blanks`);
+                const data = await response.json();
+                renderGallery(blanksGallery, data.blanks, 'blank');
+                document.getElementById('blanks-count').textContent = data.blanks.length;
+                blanksCount = data.blanks.length;
+                updateTotals();
+            } catch (error) {
+                console.error('Error loading blanks:', error);
+                blanksGallery.innerHTML = '<p class="text-gray-500 text-sm col-span-2">Failed to load. Is the server running?</p>';
+            }
+        }
+
+        async function loadDesigns() {
+            try {
+                const response = await fetch(`${API_BASE}/api/designs`);
+                const data = await response.json();
+                renderGallery(designsGallery, data.designs, 'design');
+                document.getElementById('designs-count').textContent = data.designs.length;
+                designsCount = data.designs.length;
+                updateTotals();
+            } catch (error) {
+                console.error('Error loading designs:', error);
+                designsGallery.innerHTML = '<p class="text-gray-500 text-sm col-span-2">Failed to load. Is the server running?</p>';
+            }
+        }
+
+        async function loadResults() {
+            try {
+                const response = await fetch(`${API_BASE}/api/results`);
+                const data = await response.json();
+                renderGallery(resultsGallery, data.results, 'result');
+                document.getElementById('results-count').textContent = data.results.length;
+            } catch (error) {
+                console.error('Error loading results:', error);
+            }
+        }
+
+        // Render gallery
+        function renderGallery(container, items, type) {
+            container.innerHTML = '';
+
+            if (items.length === 0) {
+                container.innerHTML = `<p class="text-gray-400 text-sm col-span-2 text-center py-4">No ${type}s yet</p>`;
+                return;
+            }
+
+            items.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'image-card relative bg-gray-100 rounded-lg overflow-hidden cursor-pointer border-2 border-transparent';
+                card.dataset.filename = item.filename;
+                card.dataset.type = type;
+
+                card.innerHTML = `
+                    <img src="${API_BASE}${item.path}" alt="${item.filename}" class="w-full h-24 object-cover">
+                    <div class="absolute inset-0 bg-black bg-opacity-0 hover:bg-opacity-30 transition-all flex items-center justify-center opacity-0 hover:opacity-100">
+                        <button class="preview-btn bg-white rounded-full p-2 mx-1" title="Preview">
+                            <i class="fas fa-eye text-gray-700"></i>
+                        </button>
+                        <button class="delete-btn bg-white rounded-full p-2 mx-1" title="Delete">
+                            <i class="fas fa-trash text-red-500"></i>
+                        </button>
+                    </div>
+                    <div class="p-2">
+                        <p class="text-xs text-gray-600 truncate">${item.filename}</p>
+                    </div>
+                `;
+
+                // Preview button
+                card.querySelector('.preview-btn').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    openModal(`${API_BASE}${item.path}`, item.filename, type);
+                });
+
+                // Delete button
+                card.querySelector('.delete-btn').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    deleteItem(type, item.filename);
+                });
+
+                container.appendChild(card);
+            });
+        }
+
+        // Upload functions
+        async function uploadBlank(file) {
+            await uploadFile(file, 'blanks');
+            loadBlanks();
+        }
+
+        async function uploadDesign(file) {
+            await uploadFile(file, 'designs');
+            loadDesigns();
+        }
+
+        async function uploadFile(file, type) {
+            showStatus(`Uploading ${file.name}...`);
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const response = await fetch(`${API_BASE}/api/${type}`, {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!response.ok) {
+                    throw new Error('Upload failed');
+                }
+
+                hideStatus();
+            } catch (error) {
+                console.error('Upload error:', error);
+                showStatus('Upload failed!', true);
+                setTimeout(hideStatus, 3000);
+            }
+        }
+
+        // Delete function
+        async function deleteItem(type, filename) {
+            if (!confirm(`Delete ${filename}?`)) return;
+
+            const endpoint = type === 'result' ? 'results' : type + 's';
+
+            try {
+                await fetch(`${API_BASE}/api/${endpoint}/${filename}`, {
+                    method: 'DELETE'
+                });
+
+                if (type === 'blank') {
+                    loadBlanks();
+                } else if (type === 'design') {
+                    loadDesigns();
+                } else {
+                    loadResults();
+                }
+            } catch (error) {
+                console.error('Delete error:', error);
+            }
+        }
+
+        // Generate all mockups
+        async function generateAllMockups() {
+            if (blanksCount === 0 || designsCount === 0) return;
+
+            showStatus('Starting batch generation...');
+            generateAllBtn.disabled = true;
+            downloadZipBtn.classList.add('hidden');
+
+            // Show progress UI
+            document.getElementById('current-progress').classList.remove('hidden');
+
+            try {
+                // Start batch generation
+                const response = await fetch(`${API_BASE}/api/generate/all`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})  // Use all blanks and designs
+                });
+
+                const { batch_id, message } = await response.json();
+                currentBatchId = batch_id;
+                showStatus(message);
+
+                // Poll for batch status
+                await pollBatchStatus(batch_id);
+
+            } catch (error) {
+                console.error('Batch generation error:', error);
+                showStatus('Batch generation failed!', true);
+                setTimeout(hideStatus, 3000);
+            }
+
+            generateAllBtn.disabled = false;
+            updateTotals();
+        }
+
+        async function pollBatchStatus(batchId) {
+            const maxAttempts = 600;  // 10 minutes max
+            let attempts = 0;
+
+            while (attempts < maxAttempts) {
+                try {
+                    const response = await fetch(`${API_BASE}/api/generate/all/${batchId}/status`);
+                    const status = await response.json();
+
+                    // Update progress display
+                    document.getElementById('progress-text').textContent = `${status.completed}/${status.total}`;
+                    document.getElementById('progress-bar').style.width = `${status.progress}%`;
+
+                    if (status.current_design && status.current_blank) {
+                        document.getElementById('current-item').textContent =
+                            `Processing: ${status.current_design} on ${status.current_blank}`;
+                    }
+
+                    if (status.status === 'completed') {
+                        hideStatus();
+                        loadResults();
+
+                        // Show download button
+                        if (status.zip_path) {
+                            downloadZipBtn.href = `${API_BASE}/api/generate/all/${batchId}/download`;
+                            downloadZipBtn.classList.remove('hidden');
+                        }
+
+                        document.getElementById('current-item').textContent = 'Complete!';
+                        showStatus('All mockups generated successfully!');
+                        setTimeout(hideStatus, 3000);
+                        return;
+                    } else if (status.status === 'failed') {
+                        showStatus(`Failed: ${status.error}`, true);
+                        document.getElementById('current-progress').classList.add('hidden');
+                        setTimeout(hideStatus, 5000);
+                        return;
+                    }
+
+                    showStatus(`Generating mockups... ${status.progress}%`);
+                } catch (error) {
+                    console.error('Poll error:', error);
+                }
+
+                await new Promise(resolve => setTimeout(resolve, 1000));
+                attempts++;
+            }
+
+            showStatus('Generation timed out', true);
+            setTimeout(hideStatus, 3000);
+        }
+
+        // Modal functions
+        function openModal(imageSrc, filename, type) {
+            previewImage.src = imageSrc;
+            downloadBtn.href = type === 'result'
+                ? `${API_BASE}/api/results/${filename}/download`
+                : imageSrc;
+            downloadBtn.download = filename;
+            previewModal.classList.remove('hidden');
+            previewModal.classList.add('flex');
+        }
+
+        function closeModal() {
+            previewModal.classList.add('hidden');
+            previewModal.classList.remove('flex');
+        }
+
+        // Status functions
+        function showStatus(message, isError = false) {
+            statusBar.classList.remove('hidden', 'bg-blue-50', 'border-blue-200', 'bg-red-50', 'border-red-200');
+            statusText.classList.remove('text-blue-700', 'text-red-700');
+
+            if (isError) {
+                statusBar.classList.add('bg-red-50', 'border-red-200');
+                statusText.classList.add('text-red-700');
+            } else {
+                statusBar.classList.add('bg-blue-50', 'border-blue-200');
+                statusText.classList.add('text-blue-700');
+            }
+
+            statusText.textContent = message;
+        }
+
+        function hideStatus() {
+            statusBar.classList.add('hidden');
+        }
+    </script>
+</body>
+</html>

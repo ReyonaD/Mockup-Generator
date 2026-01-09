@@ -1,0 +1,40 @@
+/memory-bank
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+.env
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Models (large files)
+backend/models/*.pth
+backend/models/*.pt
+backend/models/*.bin
+
+# Sample images (users will add their own)
+blanks/*
+designs/*
+results/*
+
+# Keep directories with .gitkeep
+!blanks/.gitkeep
+!designs/.gitkeep
+!results/.gitkeep
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+/tmp/
